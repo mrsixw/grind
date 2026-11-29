@@ -88,6 +88,10 @@ _CONTEXT_SETTINGS = {"help_option_names": ["-h", "--help"]}
 # Subcommands that must run before, and independently of, config resolution.
 CONFIG_FREE_COMMANDS = frozenset({"completions", "update"})
 
+#: The narrowest the text under a ``show`` heading is wrapped to, so a tiny
+#: window still gets whole words on each line rather than a letter or two.
+_MIN_TEXT_WIDTH = 20
+
 
 def env_flag_is_set(name: str) -> bool:
     """Report whether an environment variable is set to any non-empty value.
@@ -509,9 +513,6 @@ _LABEL_INDEX = 0
 _VALUE_INDEX = 1
 #: What the rule under a ``show`` section heading is drawn with.
 _RULE = "─"
-#: The narrowest the text under a ``show`` heading is wrapped to, so a tiny
-#: window still gets whole words on each line rather than a letter or two.
-_MIN_TEXT_WIDTH = 20
 
 
 @dataclass(frozen=True)
