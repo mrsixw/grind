@@ -244,6 +244,7 @@ def searches(history):
     """
 
     def param(fragment, name):
+        """Return query parameter *name* from the first request matching *fragment*."""
         url = next(r.url for r in history if fragment in r.url)
         return parse_qs(urlsplit(url).query)[name][0]
 
@@ -265,6 +266,12 @@ def test_list_all_still_works_but_is_no_longer_advertised(grind, both):
     assert "assignee" not in searches(both.request_history)[0]
     assert "--all" not in grind("list", "--help").stdout
     assert "--everyone" in grind("list", "--help").stdout
+
+
+def test_list_rejects_conflicting_all_and_mine(grind, both):
+    result = grind("list", "--all", "--mine")
+    assert result.exit_code == 2
+    assert "Pass --mine or --all, not both." in result.stderr
 
 
 TEAM_PROJECT = CONFIG.replace('project = "PROJ"', 'project = "PROJ"\nmine = false')

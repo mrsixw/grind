@@ -909,6 +909,8 @@ def list_tickets(
     output_format = _format(settings, output_format)
     sources = _pick_sources(_load_sources(settings), tuple(source_names))
     if everyone:
+        if mine is True:
+            raise click.UsageError("Pass --mine or --all, not both.")
         mine = False
     query = ListQuery(
         state=state,
