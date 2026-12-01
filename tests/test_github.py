@@ -81,6 +81,7 @@ def test_list_all_states_for_anyone_in_another_repo(gh, requests_mock):
 
 
 def scoped(monkeypatch, **config):
+    """Build a GitHubProvider with *config* and a dummy token."""
     monkeypatch.setenv("GH_TOKEN", "tok")
     return GitHubProvider("oss", {"provider": "github", **config})
 
@@ -135,6 +136,7 @@ def test_list_everyone_across_an_org(monkeypatch, requests_mock):
         ({"repo": "acme"}, "'acme' is not a repository"),
         ({"repos": ["acme/milk", "acme"]}, "'acme' is not a repository"),
         ({"org": "acme/milk"}, "should be an owner only"),
+        ({"org": ["acme"]}, "should be an owner only"),
     ],
 )
 def test_a_malformed_configured_scope_fails_instead_of_widening(

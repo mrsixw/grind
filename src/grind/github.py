@@ -107,7 +107,7 @@ class GitHubProvider(HttpProvider):
             return [f"repo:{name}" for name in repos]
         org = self.config.get("org")
         if org:
-            if "/" in str(org):
+            if not isinstance(org, str) or "/" in org:
                 raise ProviderError(
                     f"Source '{self.source}': org '{org}' should be an owner "
                     "only. Use repo or repos for owner/repo."
