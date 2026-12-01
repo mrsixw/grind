@@ -28,6 +28,7 @@ EMOJI_CATEGORY = "So"
 
 
 def _is_emoji(char: str) -> bool:
+    """Whether *char* is a standalone emoji code point (not box drawing or Braille)."""
     point = ord(char)
     return (
         point >= FIRST_EMOJI_CODEPOINT
@@ -61,6 +62,7 @@ def _docstrings(tree: ast.Module) -> set[int]:
 
 
 def _inline_emoji(path: Path) -> list[str]:
+    """Return any inline emoji literals in *path* relative to the package root."""
     return _inline_emoji_at(path, PACKAGE)
 
 
