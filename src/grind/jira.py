@@ -159,6 +159,7 @@ class JiraProvider(HttpProvider):
         return self.request("GET", f"{self.api}/myself").json()["displayName"]
 
     def _jql(self, query: ListQuery) -> str:
+        """Build the JQL query for *query* combined with the source's scope."""
         clauses = []
         # Most specific wins, and replaces the level below: --in, then the
         # source's projects or project. The source's jql always still applies.
@@ -248,6 +249,7 @@ class JiraProvider(HttpProvider):
         return {"accountId": matches[0]["accountId"]}
 
     def create_ticket(self, draft: TicketDraft) -> Ticket:
+        """Create a JIRA issue from *draft* and return the fetched ticket."""
         # The same precedence as list: projects, when set, outranks project.
         projects = self.config_list("projects") or self.config_list("project")
         project = draft.container or (projects[0] if len(projects) == 1 else "")

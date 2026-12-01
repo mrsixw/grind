@@ -141,6 +141,7 @@ def sent_jql(requests_mock):
 
 
 def jira(monkeypatch, **config):
+    """Build a JiraProvider with *config* and a dummy token."""
     monkeypatch.setenv("JIRA_TOKEN", "tok")
     return JiraProvider(
         "work", {"provider": "jira", "url": URL, "user": "ada@acme.example", **config}
