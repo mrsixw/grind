@@ -57,7 +57,11 @@ class Context:
         for key in keys:
             value = self.overrides.get(key)
             if value:
-                shown = ", ".join(value) if isinstance(value, list) else str(value)
+                shown = (
+                    ", ".join(str(item) for item in value)
+                    if isinstance(value, list)
+                    else str(value)
+                )
                 parts.append(f"{key} {shown}")
         if "mine" in self.overrides:
             parts.append("yours" if self.overrides["mine"] else "everyone's")

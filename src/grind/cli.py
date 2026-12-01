@@ -425,6 +425,7 @@ def _choose_context(
 
 
 def _unknown_context(name: str, contexts: dict) -> str:
+    """Format an error message for an unknown context *name*."""
     defined = ", ".join(contexts) or "none defined"
     return f"Unknown context '{name}'. Defined: {defined}."
 
@@ -687,6 +688,7 @@ def _pick_sources(
 def _one_source(
     sources: dict[str, Provider], name: str | None, settings: Settings
 ) -> Provider:
+    """Resolve the single source a write command operates on."""
     if not name and settings.context is not None:
         name = settings.context.source
     if name:

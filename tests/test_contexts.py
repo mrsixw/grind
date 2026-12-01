@@ -17,6 +17,8 @@ from grind.contexts import (
 
 GH = "https://api.github.com"
 JIRA = "https://acme.atlassian.net/rest/api/3"
+#: Click's exit code for a command-line usage error.
+_USAGE_ERROR = 2
 
 SOURCES = """
 [sources.oss]
@@ -53,6 +55,7 @@ CONFIG = SOURCES + CONTEXTS
 
 
 def gh_issue(number=7, repo="mrsixw/grind"):
+    """Build a minimal GitHub issue payload for *repo* and *number*."""
     return {
         "number": number,
         "title": "Descale the espresso machine",
@@ -67,6 +70,7 @@ def gh_issue(number=7, repo="mrsixw/grind"):
 
 @pytest.fixture
 def grind(tmp_path, monkeypatch, requests_mock):
+    """Return a CLI runner wired to a temp config and mocked GitHub/JIRA APIs."""
     monkeypatch.setenv("GH_TOKEN", "gh-tok")
     monkeypatch.setenv("JIRA_TOKEN", "jira-tok")
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
@@ -76,6 +80,7 @@ def grind(tmp_path, monkeypatch, requests_mock):
     cfg = tmp_path / "config.toml"
 
     def run(*args, config=CONFIG):
+        """Invoke ``grind`` with *args* against *config*."""
         cfg.write_text(config)
         base = ["--config", str(cfg), "--no-colour", "--no-update-check"]
         return CliRunner().invoke(main, base + list(args))
@@ -291,8 +296,8 @@ def test_a_bad_context_flag_cannot_block_the_context_commands(grind, args):
 
 
 def test_context_use_needs_exactly_one_of_a_name_or_none(grind):
-    assert grind("context", "use").exit_code == 2
-    assert grind("context", "use", "grind", "--none").exit_code == 2
+    assert grind("context", "use").exit_code == _USAGE_ERROR
+    assert grind("context", "use", "grind", "--none").exit_code == _USAGE_ERROR
 
 
 # ── The module ─────────────────────────────────────────────────────────────
@@ -341,3 +346,8 @@ def test_the_state_file_round_trips(isolated_state):
     write_active_context(None)
     assert read_active_context() is None
     write_active_context(None)  # clearing twice is fine
+
+
+def test_describe_handles_non_string_list_items():
+    context = Context("bad", "oss", {"repos": ["acme/beans", 3]})
+    assert context.describe() == "oss: repos acme/beans, 3"
