@@ -142,6 +142,8 @@ def test_list_builds_jql_and_maps_tickets(cloud, requests_mock):
         'and text ~ "say \\"hi\\"" order by updated desc'
     ]
     assert ticket.ref == "work:PROJ-1"
+    assert ticket.container == "PROJ"
+    assert ticket.short_key == ""
     assert ticket.title == "Order more beans"
     assert ticket.status == "In Progress" and ticket.is_open
     assert ticket.type == "Task"
@@ -149,6 +151,15 @@ def test_list_builds_jql_and_maps_tickets(cloud, requests_mock):
     assert ticket.labels == ("supplies",)
     assert ticket.url == f"{URL}/browse/PROJ-1"
     assert ticket.body == "We are nearly out.\nDark roast please."
+
+
+def test_list_prefers_project_field_over_key_prefix(cloud, requests_mock):
+    issue = raw_issue("OPS-42")
+    issue["fields"]["project"] = {"key": "PLATFORM"}
+    requests_mock.get(f"{V3}/search/jql", json={"issues": [issue]})
+    (ticket,) = cloud.list_tickets(ListQuery())
+    assert ticket.container == "PLATFORM"
+    assert ticket.key == "OPS-42"
 
 
 def test_list_closed_uses_the_done_category_and_marks_tickets_closed(

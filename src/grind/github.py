@@ -72,6 +72,7 @@ class GitHubProvider(HttpProvider):
         return str(repo)
 
     def _ticket(self, issue: dict, comments: tuple[Comment, ...] = ()) -> Ticket:
+        """Translate a raw GitHub issue payload into a :class:`Ticket`."""
         # Search results carry no "repository" object, only its API URL.
         repo = issue["repository_url"].rsplit("/repos/", 1)[-1]
         assignees = [a["login"] for a in issue.get("assignees") or []]
@@ -81,6 +82,8 @@ class GitHubProvider(HttpProvider):
         return Ticket(
             source=self.source,
             key=f"{repo}#{issue['number']}",
+            container=repo,
+            short_key=f"#{issue['number']}",
             title=issue["title"],
             status=status,
             is_open=issue["state"] == "open",

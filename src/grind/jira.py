@@ -112,8 +112,12 @@ class JiraProvider(HttpProvider):
         return text_to_adf(text) if self.cloud else text
 
     def _ticket(self, issue: dict, *, comments: bool = False) -> Ticket:
+        """Translate a raw JIRA issue payload into a :class:`Ticket`."""
         fields = issue.get("fields") or {}
         status = fields.get("status") or {}
+        project = (fields.get("project") or {}).get("key") or issue["key"].rpartition(
+            "-"
+        )[0]
         found: tuple[Comment, ...] = ()
         if comments:
             found = tuple(
@@ -123,6 +127,7 @@ class JiraProvider(HttpProvider):
         return Ticket(
             source=self.source,
             key=issue["key"],
+            container=project,
             title=fields.get("summary", ""),
             status=status.get("name", ""),
             is_open=(status.get("statusCategory") or {}).get("key") != "done",
