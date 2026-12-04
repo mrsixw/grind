@@ -112,7 +112,11 @@ Only the first two are required.
 | `transition(key, status) -> Ticket` | `move` |
 
 The dataclasses live in `grind.tickets`. In a `ListQuery`, `container` is
-whatever your system files tickets under — a project, a board, a queue.
+whatever your system files tickets under — a project, a board, a queue. A
+`Ticket` may also set `container` (shown in `list`'s `PROJECT` column) and
+`short_key` (a shorter identifier to show beside `container` when `key` already
+repeats it, such as `#7` for GitHub; unset falls back to `key`). Both are
+optional and default to `""`.
 
 ## Rules of the road
 

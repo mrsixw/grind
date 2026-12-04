@@ -63,6 +63,8 @@ def test_list_builds_a_search_and_maps_the_tickets(gh, requests_mock):
         "is:issue repo:acme/beans assignee:@me state:open espresso"
     ]
     assert ticket.ref == "oss:acme/beans#7"
+    assert ticket.container == "acme/beans"
+    assert ticket.short_key == "#7"
     assert ticket.is_open and ticket.status == "open"
     assert ticket.assignee == "ada"
     assert ticket.reporter == "grace"

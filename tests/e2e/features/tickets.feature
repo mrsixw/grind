@@ -55,7 +55,8 @@ Feature: Tickets from the built binary
     And a config file with a "decaf" source
     When I run the CLI with `--no-colour list`
     Then the exit code is 0
-    And stdout contains "pot:DECAF-1"
+    And stdout contains "pot"
+    And stdout contains "DECAF-1"
     And stdout contains "Refill the decaf jar"
     And stdout does not contain "Grinding"
     And stderr contains "Grinding through open tickets assigned to you in pot"
@@ -83,5 +84,6 @@ Feature: Tickets from the built binary
     When I run the CLI with `--no-colour --cache list`
     And I run the CLI with `--no-colour --cache --debug-summary list`
     Then the exit code is 0
-    And stdout contains "pot:DECAF-1"
+    And stdout contains "pot"
+    And stdout contains "DECAF-1"
     And stderr contains "Requests to pot: 0"

@@ -69,7 +69,9 @@ def test_bare_invocation_lists_tickets(tmp_path, monkeypatch):
     monkeypatch.setattr(cli_mod, "check_for_update", lambda **_kw: None)
     result = _invoke("--no-colour", "--config", _config(tmp_path))
     assert result.exit_code == 0, result.output
-    assert "oss:acme/beans#7" in result.stdout
+    assert "oss" in result.stdout
+    assert "acme/beans" in result.stdout
+    assert "#7" in result.stdout
     assert "Descale the espresso machine" in result.stdout
 
 

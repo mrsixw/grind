@@ -626,11 +626,28 @@ def _short_date(stamp: str) -> str:
 
 
 def _render_tickets(settings: Settings, tickets: list[Ticket]) -> str:
+    """Render *tickets* as a table with separate source, project and ticket columns."""
     rows = [
-        [t.ref, t.status, t.assignee or "—", _short_date(t.updated), t.title]
+        [
+            t.source,
+            t.container or "—",
+            t.short_key or t.key,
+            t.status,
+            t.assignee or "—",
+            _short_date(t.updated),
+            t.title,
+        ]
         for t in tickets
     ]
-    headers = ["TICKET", "STATUS", "ASSIGNEE", "UPDATED", "TITLE"]
+    headers = [
+        "SOURCE",
+        "PROJECT",
+        "TICKET",
+        "STATUS",
+        "ASSIGNEE",
+        "UPDATED",
+        "TITLE",
+    ]
     return render_table(settings, headers, rows, shrink=headers.index("TITLE"))
 
 

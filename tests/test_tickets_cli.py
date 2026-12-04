@@ -114,9 +114,18 @@ def test_list_merges_sources_newest_first(grind, both):
     result = grind("list")
     assert result.exit_code == 0, result.output
     header, first, second = table_rows(result.stdout)
-    assert header == ["", "TICKET", "STATUS", "ASSIGNEE", "UPDATED", "TITLE"]
-    assert first[:2] == ["0", "work:PROJ-1"]
-    assert second[:2] == ["1", "oss:acme/beans#7"]
+    assert header == [
+        "",
+        "SOURCE",
+        "PROJECT",
+        "TICKET",
+        "STATUS",
+        "ASSIGNEE",
+        "UPDATED",
+        "TITLE",
+    ]
+    assert first[:4] == ["0", "work", "PROJ", "PROJ-1"]
+    assert second[:4] == ["1", "oss", "acme/beans", "#7"]
     assert first[-1] == "Order more beans"
     assert (
         "Grinding through open tickets assigned to you in oss, work..." in result.stderr
@@ -134,7 +143,8 @@ def test_list_draws_an_outline_table_by_default(grind, both):
 def test_every_table_style_renders_the_tickets(grind, both, style):
     result = grind("--table-style", style, "list")
     assert result.exit_code == 0, result.output
-    assert "work:PROJ-1" in result.stdout and "oss:acme/beans#7" in result.stdout
+    assert "PROJ-1" in result.stdout and "acme/beans" in result.stdout
+    assert "#7" in result.stdout
 
 
 def test_table_style_comes_from_the_config_file(grind, both):
@@ -167,7 +177,7 @@ def test_list_clips_titles_to_fit_the_terminal(
         f"{GH}/search/issues", json={"items": [gh_issue(title=long_title)]}
     )
     requests_mock.get(f"{JIRA}/search/jql", json={"issues": []})
-    width = 100
+    width = 115
     monkeypatch.setenv("COLUMNS", str(width))
     stdout = grind("--table-style", style, "list").stdout
     assert max(len(line) for line in stdout.splitlines()) == width
@@ -216,8 +226,8 @@ def test_list_format_and_limit_come_from_the_config_file(grind, both):
 
 def test_list_can_be_narrowed_to_one_source(grind, both):
     result = grind("list", "--source", "work")
-    assert "work:PROJ-1" in result.stdout
-    assert "oss:" not in result.stdout
+    assert "PROJ-1" in result.stdout
+    assert "acme/beans" not in result.stdout
     assert both.call_count == 1
 
 
@@ -327,7 +337,7 @@ def test_one_failing_source_does_not_hide_the_others(grind, requests_mock):
     requests_mock.get(f"{JIRA}/search/jql", status_code=401)
     result = grind("list")
     assert result.exit_code == 1
-    assert "oss:acme/beans#7" in result.stdout
+    assert "acme/beans" in result.stdout and "#7" in result.stdout
     assert "Source 'work' answered 401" in result.stderr
 
 

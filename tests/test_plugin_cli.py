@@ -89,9 +89,19 @@ def test_list_merges_sources_newest_first(grind, stocked):
     result = grind("list")
     assert result.exit_code == 0, result.output
     header, first, second = table_rows(result.stdout)
-    assert header == ["", "TICKET", "STATUS", "ASSIGNEE", "UPDATED", "TITLE"]
-    assert first[:2] == ["0", "work:PROJ-1"]
-    assert second[:2] == ["1", "oss:acme/beans#7"]
+    assert header == [
+        "",
+        "SOURCE",
+        "PROJECT",
+        "TICKET",
+        "STATUS",
+        "ASSIGNEE",
+        "UPDATED",
+        "TITLE",
+    ]
+    # Plugins that omit container/short_key still render cleanly with fallbacks.
+    assert first[:4] == ["0", "work", "—", "PROJ-1"]
+    assert second[:4] == ["1", "oss", "—", "acme/beans#7"]
     assert first[-1] == "Order more beans"
     assert (
         "Grinding through open tickets assigned to you in oss, work..." in result.stderr
@@ -115,8 +125,8 @@ def test_list_format_and_limit_come_from_the_config_file(grind, stocked):
 
 def test_list_can_be_narrowed_to_one_source(grind, stocked):
     result = grind("list", "--source", "work")
-    assert "work:PROJ-1" in result.stdout
-    assert "oss:" not in result.stdout
+    assert "PROJ-1" in result.stdout
+    assert "acme/beans#7" not in result.stdout
     assert [src for src, _, _ in stocked.calls] == ["work"]
 
 
@@ -165,7 +175,7 @@ def test_one_failing_source_does_not_hide_the_others(grind, stocked):
     stocked.failures["work"] = "The work pantry is locked."
     result = grind("list")
     assert result.exit_code == 1
-    assert "oss:acme/beans#7" in result.stdout
+    assert "acme/beans#7" in result.stdout
     assert "The work pantry is locked." in result.stderr
 
 

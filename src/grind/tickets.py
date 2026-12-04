@@ -62,6 +62,13 @@ class Ticket:
     updated: str = ""
     body: str = ""
     comments: tuple[Comment, ...] = ()
+    #: Project, repository or board this ticket lives in (shown in ``list``'s
+    #: PROJECT column). Empty when the provider does not group tickets.
+    container: str = ""
+    #: Shorter ticket identifier to show beside *container* in ``list`` (e.g.
+    #: ``#7`` for GitHub when *key* is ``owner/repo#7``). Empty falls back to
+    #: *key*.
+    short_key: str = ""
 
     @property
     def ref(self) -> str:
