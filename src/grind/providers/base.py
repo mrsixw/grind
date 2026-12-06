@@ -109,3 +109,11 @@ class Provider(ABC):
                 f"([sources.{self.source}])."
             )
         return str(value)
+
+    def qualify_key(self, key: str, container: str) -> str:
+        """Combine a short ticket *key* with *container* when ``--in`` is given.
+
+        Providers whose keys already embed their container (such as JIRA's
+        ``PROJ-123``) can keep the default, which returns *key* unchanged.
+        """
+        return key

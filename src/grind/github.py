@@ -59,14 +59,24 @@ class GitHubProvider(HttpProvider):
     # ── Keys ───────────────────────────────────────────────────────────────
 
     def _split(self, key: str) -> tuple[str, int]:
+        """Split a GitHub issue *key* into ``(owner/repo, number)``."""
         match = _KEY.match(key.strip())
-        repo = (match and match["repo"]) or self.config.get("repo")
-        if not match or not repo:
+        repos = self.config_list("repos") or self.config_list("repo")
+        default_repo = repos[0] if len(repos) == 1 else ""
+        repo = (match and match["repo"]) or default_repo
+        if not match or not repo or "/" not in str(repo):
             raise ProviderError(
-                f"'{key}' is not a GitHub issue. Use owner/repo#123, or set "
-                f"'repo' on source '{self.source}' and use #123."
+                f"'{key}' is not a GitHub issue. Use owner/repo#123, pass "
+                f"--in owner/repo, or set 'repo' on source '{self.source}' "
+                "and use #123."
             )
         return str(repo), int(match["number"])
+
+    def qualify_key(self, key: str, container: str) -> str:
+        """Attach *container* (``owner/repo``) to a bare ``#123`` or ``123`` key."""
+        if not container or "/" in key:
+            return key
+        return f"{container}#{key.lstrip('#')}"
 
     def _repo(self, container: str) -> str:
         """The one repository ``create`` files into.

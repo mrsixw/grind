@@ -217,6 +217,28 @@ def test_create_in_a_multi_repo_context_lists_the_choices(grind, requests_mock):
     assert not requests_mock.request_history
 
 
+def test_show_uses_active_context_for_bare_github_and_jira_keys(grind, requests_mock):
+    requests_mock.get(f"{GH}/repos/mrsixw/grind/issues/7", json=gh_issue(7))
+    requests_mock.get(
+        f"{JIRA}/issue/PLAT-9",
+        json={
+            "key": "PLAT-9",
+            "fields": {
+                "summary": "Check hopper",
+                "status": {"name": "To Do", "statusCategory": {"key": "new"}},
+                "issuetype": {"name": "Task"},
+                "updated": "2026-11-05T09:00:00.000+0000",
+            },
+        },
+    )
+    gh_res = grind("--context", "grind", "show", "#7")
+    jira_res = grind("--context", "platform", "show", "PLAT-9")
+    assert gh_res.exit_code == 0, gh_res.output
+    assert "oss:mrsixw/grind#7" in gh_res.stdout
+    assert jira_res.exit_code == 0, jira_res.output
+    assert "work:PLAT-9" in jira_res.stdout
+
+
 # ── Mistakes ───────────────────────────────────────────────────────────────
 
 
