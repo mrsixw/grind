@@ -214,6 +214,81 @@ def test_list_prefers_project_field_over_key_prefix(cloud, requests_mock):
     assert ticket.key == "OPS-42"
 
 
+def test_get_ticket_maps_parent_and_inline_subtasks(cloud, requests_mock):
+    issue = raw_issue("PROJ-11")
+    issue["fields"]["parent"] = {"key": "PROJ-10"}
+    issue["fields"]["subtasks"] = [
+        {
+            "key": "PROJ-12",
+            "fields": {
+                "summary": "Order gasket",
+                "status": {"name": "To Do", "statusCategory": {"key": "new"}},
+                "issuetype": {"name": "Sub-task"},
+            },
+        }
+    ]
+    requests_mock.get(f"{V3}/issue/PROJ-11", json=issue)
+    ticket = cloud.get_ticket("PROJ-11")
+    assert ticket.parent == "PROJ-10"
+    assert [c.key for c in ticket.children] == ["PROJ-12"]
+    assert ticket.children[0].parent == "PROJ-11"
+    assert requests_mock.call_count == 1
+
+
+def test_get_ticket_on_epic_fetches_stories_and_their_subtasks(cloud, requests_mock):
+    epic = raw_issue("PROJ-10")
+    epic["fields"]["issuetype"] = {"name": "Epic"}
+    story = raw_issue("PROJ-11")
+    story["fields"]["parent"] = {"key": "PROJ-10"}
+    story["fields"]["subtasks"] = [
+        {
+            "key": "PROJ-12",
+            "fields": {
+                "summary": "Order gasket",
+                "status": {"name": "Done", "statusCategory": {"key": "done"}},
+                "issuetype": {"name": "Sub-task"},
+            },
+        }
+    ]
+    requests_mock.get(f"{V3}/issue/PROJ-10", json=epic)
+    requests_mock.get(f"{V3}/search/jql", json={"issues": [story]})
+    ticket = cloud.get_ticket("PROJ-10")
+    assert [c.key for c in ticket.children] == ["PROJ-11"]
+    assert [g.key for g in ticket.children[0].children] == ["PROJ-12"]
+    assert requests_mock.call_count == 2
+
+
+def test_list_children_guards_against_cycles(cloud, requests_mock):
+    a = raw_issue("PROJ-1")
+    b = raw_issue("PROJ-2")
+    b["fields"]["parent"] = {"key": "PROJ-1"}
+    a_again = raw_issue("PROJ-1")
+    a_again["fields"]["parent"] = {"key": "PROJ-2"}
+    requests_mock.get(
+        f"{V3}/search/jql",
+        [
+            {"json": {"issues": [a]}},
+            {"json": {"issues": [b]}},
+            {"json": {"issues": [a_again]}},
+        ],
+    )
+    (ticket,) = cloud.list_tickets(ListQuery(children=True, depth=3))
+    assert [c.key for c in ticket.children] == ["PROJ-2"]
+    assert ticket.children[0].children == ()
+
+
+def test_server_epic_children_attach_without_fields_parent(server, requests_mock):
+    epic = raw_issue("PROJ-10")
+    epic["fields"]["issuetype"] = {"name": "Epic"}
+    story = raw_issue("PROJ-11")
+    # Server/Data Center stories linked via Epic Link carry no fields.parent.
+    requests_mock.get(f"{V2}/issue/PROJ-10", json=epic)
+    requests_mock.get(f"{V2}/search", json={"issues": [story], "total": 1})
+    ticket = server.get_ticket("PROJ-10")
+    assert [c.key for c in ticket.children] == ["PROJ-11"]
+    assert ticket.children[0].parent == "PROJ-10"
+
+
 def test_list_closed_uses_the_done_category_and_marks_tickets_closed(
     cloud, requests_mock
 ):

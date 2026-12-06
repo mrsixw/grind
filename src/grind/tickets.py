@@ -7,6 +7,8 @@ CLI can render and edit tickets without caring where they were brewed.
 
 from dataclasses import asdict, dataclass
 
+from .constants import DEFAULT_HIERARCHY_DEPTH, DEFAULT_LIMIT
+
 __all__ = [
     "Comment",
     "ListQuery",
@@ -69,6 +71,10 @@ class Ticket:
     #: ``#7`` for GitHub when *key* is ``owner/repo#7``). Empty falls back to
     #: *key*.
     short_key: str = ""
+    #: Provider key of the parent ticket (e.g. ``PROJ-10``), empty when none.
+    parent: str = ""
+    #: Child tickets (subtasks, epic children, sub-issues), recursively nested.
+    children: tuple["Ticket", ...] = ()
 
     @property
     def ref(self) -> str:
@@ -79,6 +85,7 @@ class Ticket:
         """Return a JSON-serialisable dict, including the computed ``ref``."""
         data = asdict(self)
         data["labels"] = list(self.labels)
+        data["children"] = [child.to_dict() for child in self.children]
         data["ref"] = self.ref
         return data
 
@@ -90,10 +97,14 @@ class ListQuery:
     mine: bool = True
     state: str = "open"
     text: str = ""
-    limit: int = 50
+    limit: int = DEFAULT_LIMIT
     #: Projects, repos or whatever the provider files tickets under, ORed
     #: together. Empty means the source's configured scope, or everything.
     containers: tuple[str, ...] = ()
+    #: When True, populate each ticket's ``children`` hierarchy (up to *depth*).
+    children: bool = False
+    #: How many levels of children to fetch when *children* is True.
+    depth: int = DEFAULT_HIERARCHY_DEPTH
 
 
 @dataclass(frozen=True)

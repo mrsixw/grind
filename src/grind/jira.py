@@ -8,8 +8,11 @@ REST v2 to Server / Data Center when the source sets ``api-version = 2``
 (``projects``), searched together with ``project in (...)``.
 """
 
+from dataclasses import replace
+
 import requests
 
+from .constants import DEFAULT_HIERARCHY_DEPTH
 from .providers import HttpProvider, ProviderError, register_builtin
 from .tickets import ME, Comment, ListQuery, Ticket, TicketChanges, TicketDraft
 
@@ -20,8 +23,13 @@ __all__ = [
 ]
 
 _FIELDS = (
-    "summary,status,issuetype,assignee,reporter,labels,created,updated,description"
+    "summary,status,issuetype,assignee,reporter,labels,created,updated,"
+    "description,parent,subtasks"
 )
+#: Maximum issues JIRA accepts per search page.
+_MAX_PAGE_SIZE = 100
+#: Issue type name that owns child stories/tasks in JIRA hierarchies.
+_EPIC_TYPE = "epic"
 
 
 def text_to_adf(text: str) -> dict:
@@ -122,6 +130,10 @@ class JiraProvider(HttpProvider):
         project = (fields.get("project") or {}).get("key") or issue["key"].rpartition(
             "-"
         )[0]
+        parent = (fields.get("parent") or {}).get("key", "")
+        subtasks = tuple(
+            self._subtask(sub, issue["key"]) for sub in fields.get("subtasks") or []
+        )
         found: tuple[Comment, ...] = ()
         if comments:
             found = tuple(
@@ -144,6 +156,25 @@ class JiraProvider(HttpProvider):
             updated=fields.get("updated", ""),
             body=adf_to_text(fields.get("description")),
             comments=found,
+            parent=parent,
+            children=subtasks,
+        )
+
+    def _subtask(self, raw: dict, parent_key: str) -> Ticket:
+        """Translate an inline JIRA ``fields.subtasks`` entry into a :class:`Ticket`."""
+        fields = raw.get("fields") or {}
+        status = fields.get("status") or {}
+        key = raw["key"]
+        return Ticket(
+            source=self.source,
+            key=key,
+            container=key.rpartition("-")[0],
+            title=fields.get("summary", ""),
+            status=status.get("name", ""),
+            is_open=(status.get("statusCategory") or {}).get("key") != "done",
+            type=(fields.get("issuetype") or {}).get("name", ""),
+            url=f"{self.base_url}/browse/{key}",
+            parent=parent_key,
         )
 
     @staticmethod
@@ -186,22 +217,15 @@ class JiraProvider(HttpProvider):
             clauses.append(f"text ~ {_jql_quote(query.text)}")
         return " AND ".join(clauses) + " ORDER BY updated DESC"
 
-    def list_tickets(self, query: ListQuery) -> list[Ticket]:
-        jql = self._jql(query)
-        if jql.startswith(" ORDER"):
-            # Cloud refuses unbounded searches; say so before it does.
-            raise ProviderError(
-                f"That would list every ticket on source '{self.source}'. "
-                "Narrow it with --mine, --in PROJECT, --state or --query, or set "
-                "'project' or 'jql' on the source."
-            )
+    def _search(self, jql: str, limit: int) -> list[Ticket]:
+        """Run a paginated JQL search and return up to *limit* tickets."""
         tickets: list[Ticket] = []
         cursor: dict = {}
-        while len(tickets) < query.limit:
+        while len(tickets) < limit:
             params = {
                 "jql": jql,
                 "fields": _FIELDS,
-                "maxResults": min(100, query.limit - len(tickets)),
+                "maxResults": min(_MAX_PAGE_SIZE, limit - len(tickets)),
                 **cursor,
             }
             # Cloud retired /search for the token-paginated /search/jql.
@@ -217,14 +241,112 @@ class JiraProvider(HttpProvider):
                 if not issues or len(tickets) >= page.get("total", 0):
                     break
                 cursor = {"startAt": len(tickets)}
-        return tickets[: query.limit]
+        return tickets[:limit]
+
+    def _children_of(self, parent_keys: list[str], limit: int) -> list[Ticket]:
+        """Fetch direct children for *parent_keys*.
+
+        Cloud REST v3 populates ``fields.parent`` on epic children and subtasks
+        alike, so one batched ``parent in (...)`` search covers every parent.
+        Server/Data Center stores epic links in an instance-specific custom
+        field that ``fields.parent`` omits, so querying per parent lets us
+        attribute each returned story back to its epic reliably.
+        """
+        if self.cloud:
+            quoted = ", ".join(_jql_quote(key) for key in parent_keys)
+            return self._search(f"parent in ({quoted}) ORDER BY key ASC", limit)
+        children: list[Ticket] = []
+        for key in parent_keys:
+            quoted = _jql_quote(key)
+            jql = f'parent = {quoted} OR "Epic Link" = {quoted} ORDER BY key ASC'
+            for child in self._search(jql, limit):
+                children.append(child if child.parent else replace(child, parent=key))
+        return children
+
+    def _expand_children(
+        self,
+        tickets: list[Ticket],
+        depth: int,
+        *,
+        seen: set[str],
+        limit: int,
+    ) -> list[Ticket]:
+        """Attach children up to *depth* levels below *tickets*, guarding cycles."""
+        if depth <= 0 or not tickets:
+            return tickets
+        parent_keys = [t.key for t in tickets]
+        fetched = [
+            child
+            for child in self._children_of(parent_keys, limit)
+            if child.key not in seen
+        ]
+        seen |= {child.key for child in fetched}
+        by_parent: dict[str, list[Ticket]] = {key: [] for key in parent_keys}
+        for child in fetched:
+            if child.parent in by_parent:
+                by_parent[child.parent].append(child)
+        # Recursively expand grandchildren when another level is requested and
+        # the fetched children aren't already fully populated via inline subtasks.
+        if depth > 1 and fetched:
+            need_more = [c for c in fetched if not c.children]
+            if need_more:
+                expanded = {
+                    c.key: c
+                    for c in self._expand_children(
+                        need_more, depth - 1, seen=seen, limit=limit
+                    )
+                }
+                for key, group in by_parent.items():
+                    by_parent[key] = [expanded.get(c.key, c) for c in group]
+
+        result: list[Ticket] = []
+        for ticket in tickets:
+            # Prefer full fetched tickets over inline subtask stubs, while keeping
+            # any inline subtasks the JQL search didn't return.
+            merged: dict[str, Ticket] = {
+                sub.key: sub for sub in ticket.children if sub.key not in seen
+            }
+            for child in by_parent[ticket.key]:
+                merged[child.key] = child
+            result.append(replace(ticket, children=tuple(merged.values())))
+        return result
+
+    def list_tickets(self, query: ListQuery) -> list[Ticket]:
+        """List JIRA issues matching *query*, optionally expanding child trees."""
+        jql = self._jql(query)
+        if jql.startswith(" ORDER"):
+            # Cloud refuses unbounded searches; say so before it does.
+            raise ProviderError(
+                f"That would list every ticket on source '{self.source}'. "
+                "Narrow it with --mine, --in PROJECT, --state or --query, or set "
+                "'project' or 'jql' on the source."
+            )
+        tickets = self._search(jql, query.limit)
+        if not query.children or not tickets:
+            return tickets
+        seen = {t.key for t in tickets}
+        return self._expand_children(
+            tickets,
+            query.depth,
+            seen=seen,
+            limit=max(query.limit, _MAX_PAGE_SIZE),
+        )
 
     def get_ticket(self, key: str, *, comments: bool = False) -> Ticket:
+        """Fetch one JIRA issue, expanding child stories for epics."""
         fields = _FIELDS + (",comment" if comments else "")
         issue = self.request(
             "GET", f"{self.api}/issue/{key}", params={"fields": fields}
         ).json()
-        return self._ticket(issue, comments=comments)
+        ticket = self._ticket(issue, comments=comments)
+        if ticket.type.lower() == _EPIC_TYPE:
+            return self._expand_children(
+                [ticket],
+                DEFAULT_HIERARCHY_DEPTH - 1,
+                seen={ticket.key},
+                limit=_MAX_PAGE_SIZE,
+            )[0]
+        return ticket
 
     # ── Writing ────────────────────────────────────────────────────────────
 

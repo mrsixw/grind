@@ -21,6 +21,7 @@ __all__ = [
     "CAKE_EMOJI",
     "CAKE_RECIPES",
     "CHECK_FAILED_PLAIN",
+    "CHILDREN_EMOJI",
     "CHRISTMAS",
     "CHRISTMAS_EMOJI",
     "COFFEE_EMOJI",
@@ -30,6 +31,7 @@ __all__ = [
     "CREATED_EMOJI",
     "DEBUG_EMOJI",
     "DEFAULT_CACHE_TTL",
+    "DEFAULT_HIERARCHY_DEPTH",
     "DEFAULT_LIMIT",
     "DEFAULT_SECTION_STYLE",
     "DEFAULT_TABLE_STYLE",
@@ -50,6 +52,7 @@ __all__ = [
     "HTTP_TIMEOUT_SECONDS",
     "LABEL_PALETTE_INDEX",
     "LOG_FILENAME",
+    "MAX_HIERARCHY_DEPTH",
     "MID_AUTUMN",
     "MIN_TEXT_WIDTH",
     "MOVED_EMOJI",
@@ -72,6 +75,10 @@ __all__ = [
     "SectionLayout",
     "TABLE_STYLES",
     "TIP_EMOJI",
+    "TREE_BRANCH",
+    "TREE_LAST",
+    "TREE_PIPE",
+    "TREE_SPACE",
     "TTL_SUFFIX_MAP",
     "UPDATE_AVAILABLE_EMOJI",
     "UPDATE_CHECK_EMOJI",
@@ -131,6 +138,16 @@ DEFAULT_TABLE_STYLE = "outline"
 OUTPUT_FORMATS = ("table", "json")
 #: Most tickets ``list`` fetches per source unless told otherwise.
 DEFAULT_LIMIT = 50
+#: Levels of children below a ticket shown by ``list --tree`` (2 covers
+#: Epic -> Story -> Sub-task).
+DEFAULT_HIERARCHY_DEPTH = 2
+#: Upper bound on ``--depth`` to keep batched child lookups predictable.
+MAX_HIERARCHY_DEPTH = 5
+#: Box-drawing connectors used for tree rows in ``list --tree`` and ``show``.
+TREE_BRANCH = "├─ "
+TREE_LAST = "└─ "
+TREE_PIPE = "│  "
+TREE_SPACE = "   "
 #: How ``list``'s progress line names each ``--state``.
 STATE_NOUNS = {"open": "open tickets", "closed": "closed tickets", "all": "tickets"}
 #: What ``sources --check`` puts before a failure when emoji are off.
@@ -254,14 +271,18 @@ COMMENT_EMOJI = "💬"
 ASSIGNEE_EMOJI = "👤"
 #: The heading over a ticket's description in ``show``.
 DESCRIPTION_EMOJI = "📝"
+#: The heading over a ticket's children/subtasks in ``show``.
+CHILDREN_EMOJI = "🌿"
 #: The icon in front of each ``show`` field. Every one is East Asian Width
 #: "W" with emoji presentation by default, so each takes exactly two cells and
 #: the values stay aligned. Emoji needing a variation selector (🏷️, ✍️) are
-#: avoided: terminals disagree on how wide those are. DESCRIPTION_EMOJI and
-#: COMMENT_EMOJI are "W" too, so the rule under each heading measures true.
+#: avoided: terminals disagree on how wide those are. DESCRIPTION_EMOJI,
+#: CHILDREN_EMOJI and COMMENT_EMOJI are "W" too, so the rule under each heading
+#: measures true.
 FACT_EMOJI = {
     "Status": "🚦",
     "Type": "🧩",
+    "Parent": "🔼",
     "Assignee": ASSIGNEE_EMOJI,
     "Reporter": "📣",
     "Labels": "🔖",
