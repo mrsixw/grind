@@ -78,6 +78,8 @@ def render_table(
     rows: list[list[str]],
     *,
     shrink: int | None = None,
+    index: list[str] | bool = _SHOW_INDEX,
+    preserve_whitespace: bool = False,
 ) -> str:
     """Draw *rows* in the configured table style, coloured per the theme.
 
@@ -94,20 +96,32 @@ def render_table(
       be too wide and the terminal wraps it. tabulate's own ``maxcolwidths``
       wraps the cell instead, in every style grind offers, which would spread
       one row over several lines.
+
+    Pass *index* to supply custom row labels (e.g. blank labels on tree child
+    rows) and *preserve_whitespace* to keep leading tree indentation intact.
     """
     columns = terminal_columns()
 
     def draw(body: list[list[str]]) -> str:
+        """Render *body* with tabulate using the resolved style and index."""
         return tabulate(
             body,
             headers=headers,
             tablefmt=settings.table_style,
-            showindex=_SHOW_INDEX,
+            showindex=index,
             disable_numparse=True,
+            preserve_whitespace=preserve_whitespace,
         )
 
-    # tabulate strips each cell, so measure and clip the text it will draw.
-    rows = [[str(cell).strip() for cell in row] for row in rows]
+    # tabulate strips each cell unless preserve_whitespace is set, so measure
+    # and clip the text it will actually draw.
+    rows = [
+        [
+            str(cell).rstrip() if preserve_whitespace else str(cell).strip()
+            for cell in row
+        ]
+        for row in rows
+    ]
     table = draw(rows)
     if shrink is not None and rows:
         width = max(wcswidth(line) for line in table.splitlines())

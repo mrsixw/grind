@@ -420,9 +420,15 @@ def test_show_aligns_its_values_in_plain_output(grind, requests_mock):
 def test_show_puts_an_emoji_on_every_field_and_keeps_values_aligned(
     grind, requests_mock
 ):
-    requests_mock.get(f"{GH}/repos/acme/beans/issues/7", json=gh_issue())
-    lines = grind("show", "oss:#7").stdout.splitlines()
-    # The title line, then one line per field: gh_issue() fills all of them.
+    issue = jira_issue(
+        parent={"key": "PROJ-0"},
+        reporter={"displayName": "Grace Hopper"},
+        labels=["supplies"],
+        created="2026-10-01T09:00:00.000+0000",
+    )
+    requests_mock.get(f"{JIRA}/issue/PROJ-1", json=issue)
+    lines = grind("show", "work:PROJ-1").stdout.splitlines()
+    # The title line, then one line per field: issue fills all of them.
     fields = lines[1 : 1 + len(FACT_EMOJI)]
     assert [line.split()[0] for line in fields] == list(FACT_EMOJI.values())
     # Measured in terminal cells, every value starts in the same column.
@@ -430,6 +436,123 @@ def test_show_puts_an_emoji_on_every_field_and_keeps_values_aligned(
         wcswidth(line) - wcswidth(line.split(":", 1)[1].lstrip()) for line in fields
     }
     assert len(value_columns) == 1
+
+
+def test_show_renders_parent_and_nested_children_table(grind, requests_mock):
+    epic = jira_issue(
+        "PROJ-10",
+        summary="Espresso machine overhaul",
+        issuetype={"name": "Epic"},
+    )
+    story = jira_issue(
+        "PROJ-11",
+        summary="Replace group head gasket",
+        issuetype={"name": "Story"},
+        parent={"key": "PROJ-10"},
+        subtasks=[
+            {
+                "key": "PROJ-12",
+                "fields": {
+                    "summary": "Order silicone gasket",
+                    "status": {"name": "Done", "statusCategory": {"key": "done"}},
+                    "issuetype": {"name": "Sub-task"},
+                },
+            }
+        ],
+    )
+    requests_mock.get(f"{JIRA}/issue/PROJ-10", json=epic)
+    requests_mock.get(f"{JIRA}/search/jql", json={"issues": [story]})
+    result = grind("show", "work:PROJ-10")
+    assert result.exit_code == 0, result.output
+    assert "Children (1)" in result.stdout
+    assert "PROJ-11" in result.stdout
+    assert "└─ PROJ-12" in result.stdout
+
+
+def test_list_tree_nests_three_levels_with_blank_child_indices(grind, requests_mock):
+    epic = jira_issue(
+        "PROJ-10",
+        summary="Espresso machine overhaul",
+        issuetype={"name": "Epic"},
+    )
+    story_a = jira_issue(
+        "PROJ-11",
+        summary="Replace group head gasket",
+        parent={"key": "PROJ-10"},
+        subtasks=[
+            {
+                "key": "PROJ-12",
+                "fields": {
+                    "summary": "Order silicone gasket",
+                    "status": {"name": "Done", "statusCategory": {"key": "done"}},
+                    "issuetype": {"name": "Sub-task"},
+                },
+            }
+        ],
+    )
+    story_b = jira_issue(
+        "PROJ-14",
+        summary="Descale boiler",
+        parent={"key": "PROJ-10"},
+        subtasks=[
+            {
+                "key": "PROJ-15",
+                "fields": {
+                    "summary": "Run citric acid cycle",
+                    "status": {"name": "To Do", "statusCategory": {"key": "new"}},
+                    "issuetype": {"name": "Sub-task"},
+                },
+            }
+        ],
+    )
+    requests_mock.get(
+        f"{JIRA}/search/jql",
+        [
+            {"json": {"issues": [epic]}},
+            {"json": {"issues": [story_a, story_b]}},
+        ],
+    )
+    result = grind("list", "-s", "work", "--tree")
+    assert result.exit_code == 0, result.output
+    rows = table_rows(result.stdout)
+    assert [row[0] for row in rows[1:]] == ["0", "", "", "", ""]
+    assert [row[3] for row in rows[1:]] == [
+        "PROJ-10",
+        "├─ PROJ-11",
+        "│  └─ PROJ-12",
+        "└─ PROJ-14",
+        "└─ PROJ-15",  # strip() in cells() drops leading spaces; raw stdout keeps them
+    ]
+    assert "|    └─ PROJ-15" in result.stdout
+
+
+def test_list_tree_round_trips_children_through_cache(grind, requests_mock):
+    story = jira_issue(
+        "PROJ-11",
+        summary="Replace gasket",
+        subtasks=[
+            {
+                "key": "PROJ-12",
+                "fields": {
+                    "summary": "Order gasket",
+                    "status": {"name": "To Do", "statusCategory": {"key": "new"}},
+                    "issuetype": {"name": "Sub-task"},
+                },
+            }
+        ],
+    )
+    requests_mock.get(
+        f"{JIRA}/search/jql",
+        [
+            {"json": {"issues": [story]}},
+            {"json": {"issues": []}},
+        ],
+    )
+    first = grind("--cache", "list", "-s", "work", "--tree")
+    second = grind("--cache", "list", "-s", "work", "--tree")
+    assert first.exit_code == 0 and second.exit_code == 0
+    assert "└─ PROJ-12" in second.stdout
+    assert requests_mock.call_count == 2
 
 
 @pytest.mark.parametrize(

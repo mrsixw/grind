@@ -41,11 +41,13 @@ from .constants import (
     ASSIGNEE_EMOJI,
     BINARY_NAME,
     CHECK_FAILED_PLAIN,
+    CHILDREN_EMOJI,
     COFFEE_EMOJI,
     COMMENT_EMOJI,
     CREATED_EMOJI,
     DEBUG_EMOJI,
     DEFAULT_CACHE_TTL,
+    DEFAULT_HIERARCHY_DEPTH,
     DEFAULT_LIMIT,
     DEFAULT_SECTION_STYLE,
     DEFAULT_TABLE_STYLE,
@@ -56,6 +58,7 @@ from .constants import (
     FACT_LABEL_WIDTH,
     FAILURE_EMOJI,
     LABEL_PALETTE_INDEX,
+    MAX_HIERARCHY_DEPTH,
     MIN_TEXT_WIDTH,
     MOVED_EMOJI,
     NO_SOURCES_MESSAGE,
@@ -66,6 +69,10 @@ from .constants import (
     STATE_NOUNS,
     SUCCESS_EMOJI,
     TABLE_STYLES,
+    TREE_BRANCH,
+    TREE_LAST,
+    TREE_PIPE,
+    TREE_SPACE,
     UPDATE_CHECK_EMOJI,
     VALUE_PALETTE_INDEX,
     WARNING_EMOJI,
@@ -704,20 +711,90 @@ def _short_date(stamp: str) -> str:
     return stamp[:10]
 
 
-def _render_tickets(settings: Settings, tickets: list[Ticket]) -> str:
-    """Render *tickets* as a table with separate source, project and ticket columns."""
-    rows = [
-        [
-            t.source,
-            t.container or "—",
-            t.short_key or t.key,
-            t.status,
-            t.assignee or "—",
-            _short_date(t.updated),
-            t.title,
-        ]
-        for t in tickets
+def _ticket_row(
+    ticket: Ticket, *, prefix: str = "", parent: Ticket | None = None
+) -> list[str]:
+    """Build one table row for *ticket*, optionally indented under *parent*."""
+    same_source = parent is not None and ticket.source == parent.source
+    same_container = same_source and ticket.container == parent.container
+    return [
+        "" if same_source else ticket.source,
+        "" if same_container else (ticket.container or "—"),
+        f"{prefix}{ticket.short_key or ticket.key}",
+        ticket.status,
+        ticket.assignee or "—",
+        _short_date(ticket.updated),
+        ticket.title,
     ]
+
+
+def _nest_tickets(tickets: list[Ticket]) -> list[Ticket]:
+    """Move tickets whose parent is also in *tickets* under that parent."""
+    by_ref = {(t.source, t.key): t for t in tickets}
+    children_of: dict[tuple[str, str], list[Ticket]] = {}
+    nested_refs: set[tuple[str, str]] = set()
+    for ticket in tickets:
+        parent_ref = (ticket.source, ticket.parent)
+        if (
+            ticket.parent
+            and parent_ref in by_ref
+            and parent_ref != (ticket.source, ticket.key)
+        ):
+            children_of.setdefault(parent_ref, []).append(ticket)
+            nested_refs.add((ticket.source, ticket.key))
+
+    def attach(ticket: Ticket, seen: frozenset[tuple[str, str]]) -> Ticket:
+        """Recursively merge in-list children onto *ticket* without cycles."""
+        ref = (ticket.source, ticket.key)
+        next_seen = seen | {ref}
+        merged: dict[tuple[str, str], Ticket] = {}
+        for child in ticket.children:
+            child_ref = (child.source, child.key)
+            if child_ref not in next_seen:
+                merged[child_ref] = attach(by_ref.get(child_ref, child), next_seen)
+        for child in children_of.get(ref, ()):
+            child_ref = (child.source, child.key)
+            if child_ref not in next_seen and child_ref not in merged:
+                merged[child_ref] = attach(child, next_seen)
+        if not merged:
+            return ticket
+        return replace(ticket, children=tuple(merged.values()))
+
+    return [
+        attach(ticket, frozenset())
+        for ticket in tickets
+        if (ticket.source, ticket.key) not in nested_refs
+    ]
+
+
+def _flatten_tree(tickets: list[Ticket]) -> tuple[list[list[str]], list[str]]:
+    """Flatten *tickets* and their nested ``children`` into rows and row indices."""
+    rows: list[list[str]] = []
+    indices: list[str] = []
+
+    def walk(children: tuple[Ticket, ...], parent: Ticket, indent: str) -> None:
+        """Append *children* under *parent* with box-drawing tree connectors."""
+        last = len(children) - 1
+        for i, child in enumerate(children):
+            branch = TREE_LAST if i == last else TREE_BRANCH
+            rows.append(_ticket_row(child, prefix=indent + branch, parent=parent))
+            indices.append("")
+            if child.children:
+                step = TREE_SPACE if i == last else TREE_PIPE
+                walk(child.children, child, indent + step)
+
+    for number, ticket in enumerate(tickets):
+        rows.append(_ticket_row(ticket))
+        indices.append(str(number))
+        if ticket.children:
+            walk(ticket.children, ticket, "")
+    return rows, indices
+
+
+def _render_tickets(
+    settings: Settings, tickets: list[Ticket], *, tree: bool = False
+) -> str:
+    """Render *tickets* as a table with separate source, project and ticket columns."""
     headers = [
         "SOURCE",
         "PROJECT",
@@ -727,6 +804,17 @@ def _render_tickets(settings: Settings, tickets: list[Ticket]) -> str:
         "UPDATED",
         "TITLE",
     ]
+    if tree:
+        rows, indices = _flatten_tree(tickets)
+        return render_table(
+            settings,
+            headers,
+            rows,
+            shrink=headers.index("TITLE"),
+            index=indices,
+            preserve_whitespace=True,
+        )
+    rows = [_ticket_row(ticket) for ticket in tickets]
     return render_table(settings, headers, rows, shrink=headers.index("TITLE"))
 
 
@@ -755,6 +843,7 @@ def _render_ticket(settings: Settings, ticket: Ticket) -> str:
     facts = {
         "Status": ticket.status,
         "Type": ticket.type,
+        "Parent": ticket.parent,
         "Assignee": ticket.assignee or "—",
         "Reporter": ticket.reporter,
         "Labels": ", ".join(ticket.labels),
@@ -771,6 +860,12 @@ def _render_ticket(settings: Settings, ticket: Ticket) -> str:
     if ticket.body.strip():
         lines += _render_heading(settings, layout, DESCRIPTION_EMOJI, "Description")
         lines += _render_block(layout.text, ticket.body, columns)
+    if ticket.children:
+        title = f"Children ({len(ticket.children)})"
+        lines += _render_heading(settings, layout, CHILDREN_EMOJI, title)
+        lines += _render_tickets(
+            settings, list(ticket.children), tree=True
+        ).splitlines()
     if ticket.comments:
         title = f"Comments ({len(ticket.comments)})"
         lines += _render_heading(settings, layout, COMMENT_EMOJI, title)
@@ -921,6 +1016,27 @@ def _describe_scope(
     return line + "..."
 
 
+def _ticket_to_cache(ticket: Ticket) -> dict:
+    """Serialise *ticket* and its nested children for the disk cache."""
+    data = asdict(ticket)
+    data["labels"] = list(ticket.labels)
+    data["children"] = [_ticket_to_cache(child) for child in ticket.children]
+    return data
+
+
+def _ticket_from_cache(row: dict) -> Ticket:
+    """Reconstruct a :class:`Ticket` (and any nested children) from cached JSON."""
+    children = tuple(_ticket_from_cache(child) for child in row.get("children") or ())
+    return Ticket(
+        **{
+            **row,
+            "labels": tuple(row["labels"]),
+            "comments": (),
+            "children": children,
+        }
+    )
+
+
 def _cached_list(
     settings: Settings, provider: Provider, query: ListQuery
 ) -> list[Ticket]:
@@ -935,12 +1051,9 @@ def _cached_list(
     key = "list-" + hashlib.sha256(material.encode()).hexdigest()[:24]
     cached = read_cache(key, settings.cache_ttl)
     if cached is not None:
-        return [
-            Ticket(**{**row, "labels": tuple(row["labels"]), "comments": ()})
-            for row in cached
-        ]
+        return [_ticket_from_cache(row) for row in cached]
     tickets = provider.list_tickets(query)
-    write_cache(key, [{**asdict(t), "labels": list(t.labels)} for t in tickets])
+    write_cache(key, [_ticket_to_cache(t) for t in tickets])
     return tickets
 
 
@@ -984,6 +1097,19 @@ def _cached_list(
     ),
 )
 @click.option(
+    "--tree/--no-tree",
+    "tree",
+    default=False,
+    help="Show child tickets (subtasks, epic children) nested under their parents.",
+)
+@click.option(
+    "--depth",
+    type=click.IntRange(1, MAX_HIERARCHY_DEPTH),
+    default=DEFAULT_HIERARCHY_DEPTH,
+    show_default=True,
+    help="Levels of children to fetch with --tree.",
+)
+@click.option(
     "--limit",
     type=click.IntRange(min=1),
     default=None,
@@ -1005,6 +1131,8 @@ def list_tickets(
     state="open",
     text="",
     containers=(),
+    tree=False,
+    depth=DEFAULT_HIERARCHY_DEPTH,
     limit=None,
     output_format=None,
 ):
@@ -1020,6 +1148,8 @@ def list_tickets(
         text=text,
         limit=resolve_option(limit, settings.cfg, "limit", DEFAULT_LIMIT),
         containers=tuple(containers),
+        children=tree,
+        depth=depth,
     )
     # The flag decides for every source; without it, each source's own default.
     mine_by_source = {
@@ -1046,11 +1176,13 @@ def list_tickets(
                 color=settings.colour,
             )
     tickets.sort(key=lambda t: t.updated, reverse=True)
+    if tree:
+        tickets = _nest_tickets(tickets)
 
     if output_format == "json":
         click.echo(json.dumps([t.to_dict() for t in tickets], indent=2))
     elif tickets:
-        click.echo(_render_tickets(settings, tickets))
+        click.echo(_render_tickets(settings, tickets, tree=tree))
     elif not failed:
         click.echo(
             settings.with_emoji(

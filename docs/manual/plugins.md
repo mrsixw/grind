@@ -121,10 +121,12 @@ tuple of whatever your system files tickets under (projects, boards, queues),
 one per `--in`, to be ORed together. Empty means "use the source's own scope".
 A system that can only search one at a time should raise `ProviderError` for
 more than one rather than silently picking the first. A `Ticket` may also set
-`container` (shown in `list`'s `PROJECT` column) and `short_key` (a shorter
+`container` (shown in `list`'s `PROJECT` column), `short_key` (a shorter
 identifier to show beside `container` when `key` already repeats it, such as
-`#7` for GitHub; unset falls back to `key`). Both are optional and default to
-`""`.
+`#7` for GitHub; unset falls back to `key`), `parent` (the parent ticket's
+key), and `children` (nested child `Ticket`s, populated on `show` or when
+`ListQuery.children` is `True`, up to `ListQuery.depth` levels). All four are
+optional.
 
 `scope_keys` lists the config keys that narrow what `list` searches. A
 [working context](options.md#working-contexts) may override those keys, and
