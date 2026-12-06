@@ -26,9 +26,13 @@ List tickets across your sources. The default when no subcommand is given.
 
 Exits 1 if any source failed, after printing what the others returned.
 
-### `show REF [--comments] [--format table|json]`
+### `show REF [-s NAME] [--in PROJECT] [--comments] [--format table|json]`
 
-Show one ticket, optionally with its comments. Field names are bold, in the
+Show one ticket, optionally with its comments. Pass `<source>:<key>` (e.g.
+`work:PROJ-123` or `oss:owner/repo#28`), or pass `-s` / `--in` matching the
+`SOURCE` and `PROJECT` columns of `list` (e.g. `grind show -s oss --in owner/repo #28`).
+When a working context is active, you can omit `<source>:` (and `--in` when the
+context narrows to a single repo). Field names are bold, in the
 theme's label colour, and their values are in its value colour: a pair that
 contrasts a little, so the eye can find a field fast. On a holiday the
 seasonal colour takes over. Where it cycles (December, Pride, Holi), labels and

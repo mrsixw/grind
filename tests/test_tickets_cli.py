@@ -486,6 +486,20 @@ def test_show_renders_parent_and_nested_children_table(grind, requests_mock):
     assert "└─ PROJ-12" in result.stdout
 
 
+def test_show_accepts_source_and_in_matching_list_columns(grind, requests_mock):
+    requests_mock.get(
+        f"{GH}/repos/acme/milk/issues/7",
+        json=gh_issue(repository_url=f"{GH}/repos/acme/milk"),
+    )
+    requests_mock.get(f"{JIRA}/issue/PROJ-1", json=jira_issue())
+    gh_res = grind("show", "-s", "oss", "--in", "acme/milk", "#7")
+    jira_res = grind("show", "-s", "work", "--in", "PROJ", "PROJ-1")
+    assert gh_res.exit_code == 0, gh_res.output
+    assert "oss:acme/milk#7" in gh_res.stdout
+    assert jira_res.exit_code == 0, jira_res.output
+    assert "work:PROJ-1" in jira_res.stdout
+
+
 def test_list_tree_nests_three_levels_with_blank_child_indices(grind, requests_mock):
     epic = jira_issue(
         "PROJ-10",

@@ -669,12 +669,27 @@ def _one_source(
     )
 
 
-def _resolve(settings: Settings, ref: str) -> tuple[dict, Provider, str]:
-    sources = _load_sources(settings)
+def _resolve(
+    settings: Settings,
+    ref: str,
+    *,
+    source_name: str | None = None,
+    container: str = "",
+) -> tuple[dict, Provider, str]:
+    """Resolve *ref* (with optional ``--source`` / ``--in``) to a provider and key."""
+    if source_name:
+        sources = _load_sources(settings, (source_name,))
+        _pick_sources(sources, (source_name,))
+        default_source = source_name
+    else:
+        sources = _load_sources(settings)
+        default_source = settings.context.source if settings.context else None
     try:
-        provider, key = resolve_ref(ref, sources)
+        provider, key = resolve_ref(ref, sources, default_source=default_source)
     except ProviderError as exc:
         raise _fail(exc) from exc
+    if container:
+        key = provider.qualify_key(key, container)
     return sources, provider, key
 
 
@@ -1228,6 +1243,21 @@ def list_tickets(
 
 @main.command()
 @click.argument("ref")
+@click.option(
+    "-s",
+    "--source",
+    "source_name",
+    default=None,
+    metavar="NAME",
+    help="Source holding the ticket, instead of prefixing REF with <source>:.",
+)
+@click.option(
+    "--in",
+    "container",
+    default="",
+    metavar="PROJECT",
+    help="Project or repository (owner/repo) for a bare ticket number like #28.",
+)
 @click.option("--comments/--no-comments", default=False, help="Include comments.")
 @click.option(
     "--format",
@@ -1237,10 +1267,19 @@ def list_tickets(
     help="Output format. Default: table.",
 )
 @click.pass_obj
-def show(settings: Settings, ref: str, comments: bool, output_format: str | None):
-    """Show one ticket. REF is <source>:<key>, e.g. work:PROJ-123."""
+def show(
+    settings: Settings,
+    ref: str,
+    source_name: str | None,
+    container: str,
+    comments: bool,
+    output_format: str | None,
+):
+    """Show one ticket. REF is <source>:<key>, or a bare key with -s / context."""
     output_format = _format(settings, output_format)
-    sources, provider, key = _resolve(settings, ref)
+    sources, provider, key = _resolve(
+        settings, ref, source_name=source_name, container=container
+    )
     try:
         ticket = provider.get_ticket(key, comments=comments)
     except ProviderError as exc:

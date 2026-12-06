@@ -95,6 +95,7 @@ url = "https://kettle.acme.example"
 | `self.config` | The source's `[sources.<name>]` table, for your own keys |
 | `self.require("key")` | A config value, or a `ProviderError` naming the missing key |
 | `self.config_list("key")` | A config value as a tuple of strings (a lone string counts as one), empty when unset, or a `ProviderError` naming the key |
+| `self.qualify_key(key, container)` | Override to combine a short ticket key with `--in` on `show` (default returns `key` unchanged) |
 | `self.session` | The `requests.Session`, for default headers |
 | `default_url` | Class attribute: the URL used when the source sets none |
 

@@ -74,6 +74,7 @@ Contexts are `[contexts.<name>]` tables in the config file. See
 
 ```bash
 grind show work:PROJ-123
+grind show -s oss --in owner/repo #28   # matching list's SOURCE / PROJECT / TICKET
 grind show work:PROJ-123 --comments --format json
 ```
 
