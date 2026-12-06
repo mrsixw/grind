@@ -277,6 +277,18 @@ def test_list_children_guards_against_cycles(cloud, requests_mock):
     assert ticket.children[0].children == ()
 
 
+def test_server_epic_children_attach_without_fields_parent(server, requests_mock):
+    epic = raw_issue("PROJ-10")
+    epic["fields"]["issuetype"] = {"name": "Epic"}
+    story = raw_issue("PROJ-11")
+    # Server/Data Center stories linked via Epic Link carry no fields.parent.
+    requests_mock.get(f"{V2}/issue/PROJ-10", json=epic)
+    requests_mock.get(f"{V2}/search", json={"issues": [story], "total": 1})
+    ticket = server.get_ticket("PROJ-10")
+    assert [c.key for c in ticket.children] == ["PROJ-11"]
+    assert ticket.children[0].parent == "PROJ-10"
+
+
 def test_list_closed_uses_the_done_category_and_marks_tickets_closed(
     cloud, requests_mock
 ):

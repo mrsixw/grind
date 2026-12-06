@@ -244,13 +244,24 @@ class JiraProvider(HttpProvider):
         return tickets[:limit]
 
     def _children_of(self, parent_keys: list[str], limit: int) -> list[Ticket]:
-        """Fetch direct children for *parent_keys* in one batched JQL search."""
-        quoted = ", ".join(_jql_quote(key) for key in parent_keys)
+        """Fetch direct children for *parent_keys*.
+
+        Cloud REST v3 populates ``fields.parent`` on epic children and subtasks
+        alike, so one batched ``parent in (...)`` search covers every parent.
+        Server/Data Center stores epic links in an instance-specific custom
+        field that ``fields.parent`` omits, so querying per parent lets us
+        attribute each returned story back to its epic reliably.
+        """
         if self.cloud:
-            jql = f"parent in ({quoted}) ORDER BY key ASC"
-        else:
-            jql = f'parent in ({quoted}) OR "Epic Link" in ({quoted}) ORDER BY key ASC'
-        return self._search(jql, limit)
+            quoted = ", ".join(_jql_quote(key) for key in parent_keys)
+            return self._search(f"parent in ({quoted}) ORDER BY key ASC", limit)
+        children: list[Ticket] = []
+        for key in parent_keys:
+            quoted = _jql_quote(key)
+            jql = f'parent = {quoted} OR "Epic Link" = {quoted} ORDER BY key ASC'
+            for child in self._search(jql, limit):
+                children.append(child if child.parent else replace(child, parent=key))
+        return children
 
     def _expand_children(
         self,
