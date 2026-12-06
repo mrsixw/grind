@@ -105,6 +105,9 @@ class ListQuery:
     children: bool = False
     #: How many levels of children to fetch when *children* is True.
     depth: int = DEFAULT_HIERARCHY_DEPTH
+    #: Ticket types to include (e.g. ``("Story", "Bug")``), ORed together.
+    #: Empty means any type.
+    types: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

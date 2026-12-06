@@ -120,7 +120,10 @@ The dataclasses live in `grind.tickets`. In a `ListQuery`, `containers` is a
 tuple of whatever your system files tickets under (projects, boards, queues),
 one per `--in`, to be ORed together. Empty means "use the source's own scope".
 A system that can only search one at a time should raise `ProviderError` for
-more than one rather than silently picking the first. A `Ticket` may also set
+more than one rather than silently picking the first. `ListQuery.types` is a
+tuple of ticket types (`--type`) to OR together; empty means any type. Set
+`self.last_query` in `list_tickets` to surface the upstream query in
+`--debug-summary`. A `Ticket` may also set
 `container` (shown in `list`'s `PROJECT` column), `short_key` (a shorter
 identifier to show beside `container` when `key` already repeats it, such as
 `#7` for GitHub; unset falls back to `key`), `parent` (the parent ticket's

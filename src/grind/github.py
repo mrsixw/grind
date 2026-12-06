@@ -148,6 +148,7 @@ class GitHubProvider(HttpProvider):
         return self.request("GET", "/user").json()["login"]
 
     def list_tickets(self, query: ListQuery) -> list[Ticket]:
+        """List GitHub issues matching *query*."""
         scope = self._scope(query.containers)
         if not scope and not query.mine:
             raise ProviderError(
@@ -160,8 +161,12 @@ class GitHubProvider(HttpProvider):
             terms.append("assignee:@me")
         if query.state != "all":
             terms.append(f"state:{query.state}")
+        for kind in query.types:
+            terms.append(f'type:"{kind}"' if " " in kind else f"type:{kind}")
         if query.text:
             terms.append(query.text)
+        search = " ".join(terms)
+        self.last_query = search
 
         tickets: list[Ticket] = []
         page = 1
@@ -171,7 +176,7 @@ class GitHubProvider(HttpProvider):
                 "GET",
                 "/search/issues",
                 params={
-                    "q": " ".join(terms),
+                    "q": search,
                     "sort": "updated",
                     "order": "desc",
                     "per_page": per_page,

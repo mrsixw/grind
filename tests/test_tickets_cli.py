@@ -365,7 +365,24 @@ def test_debug_summary_counts_requests_per_source(grind, both):
     result = grind("--debug-summary", "list")
     assert "Requests to oss:" in result.stderr
     assert "Requests to work:" in result.stderr
+    assert "Query for oss:" in result.stderr
+    assert "Query for work:" in result.stderr
     assert "Items processed:  2" in result.stderr
+
+
+def test_list_type_filter_reaches_both_providers_and_scope_line(grind, both):
+    result = grind("list", "--type", "Story", "--type", "Bug")
+    assert result.exit_code == 0, result.output
+    github_q, jql = searches(both.request_history)
+    assert "type:Story type:Bug" in github_q
+    assert 'issuetype in ("Story", "Bug")' in jql
+    assert "of type Story, Bug" in result.stderr
+
+
+def test_list_notes_when_a_source_hits_limit(grind, both):
+    result = grind("list", "-s", "work", "--limit", "1")
+    assert result.exit_code == 0, result.output
+    assert "Reached --limit 1 on work; pass --limit N to see more." in result.stderr
 
 
 # ── cache ──────────────────────────────────────────────────────────────────
