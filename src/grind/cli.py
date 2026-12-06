@@ -1206,8 +1206,8 @@ def list_tickets(
             names = ", ".join(capped)
             click.echo(
                 settings.theme.apply(
-                    f"Reached --limit {query.limit} on {names}; "
-                    "pass --limit N to see more.",
+                    f"Showing {query.limit} ticket(s) from {names} (the --limit cap); "
+                    "there may be more — pass --limit N to check.",
                     role="muted",
                 ),
                 err=True,

@@ -382,7 +382,7 @@ def test_list_type_filter_reaches_both_providers_and_scope_line(grind, both):
 def test_list_notes_when_a_source_hits_limit(grind, both):
     result = grind("list", "-s", "work", "--limit", "1")
     assert result.exit_code == 0, result.output
-    assert "Reached --limit 1 on work; pass --limit N to see more." in result.stderr
+    assert "Showing 1 ticket(s) from work (the --limit cap)" in result.stderr
 
 
 # ── cache ──────────────────────────────────────────────────────────────────
