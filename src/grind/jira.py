@@ -213,6 +213,11 @@ class JiraProvider(HttpProvider):
             clauses.append("statusCategory != Done")
         elif query.state == "closed":
             clauses.append("statusCategory = Done")
+        if len(query.types) == 1:
+            clauses.append(f"issuetype = {_jql_quote(query.types[0])}")
+        elif query.types:
+            quoted = ", ".join(_jql_quote(kind) for kind in query.types)
+            clauses.append(f"issuetype in ({quoted})")
         if query.text:
             clauses.append(f"text ~ {_jql_quote(query.text)}")
         return " AND ".join(clauses) + " ORDER BY updated DESC"
@@ -321,6 +326,7 @@ class JiraProvider(HttpProvider):
                 "Narrow it with --mine, --in PROJECT, --state or --query, or set "
                 "'project' or 'jql' on the source."
             )
+        self.last_query = jql
         tickets = self._search(jql, query.limit)
         if not query.children or not tickets:
             return tickets

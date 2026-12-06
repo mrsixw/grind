@@ -214,6 +214,20 @@ def test_list_prefers_project_field_over_key_prefix(cloud, requests_mock):
     assert ticket.key == "OPS-42"
 
 
+@pytest.mark.parametrize(
+    ("types", "expected"),
+    [
+        (("Story",), 'issuetype = "Story"'),
+        (("Story", "Bug"), 'issuetype in ("Story", "Bug")'),
+    ],
+)
+def test_list_filters_by_issue_type(cloud, requests_mock, types, expected):
+    requests_mock.get(f"{V3}/search/jql", json={"issues": []})
+    cloud.list_tickets(ListQuery(types=types))
+    assert expected in sent_jql(requests_mock)
+    assert expected in cloud.last_query
+
+
 def test_get_ticket_maps_parent_and_inline_subtasks(cloud, requests_mock):
     issue = raw_issue("PROJ-11")
     issue["fields"]["parent"] = {"key": "PROJ-10"}

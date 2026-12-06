@@ -691,10 +691,14 @@ def _progress(settings: Settings, message: str) -> None:
 
 
 def _request_rows(sources: dict[str, Provider]) -> dict[str, str]:
-    return {
-        f"Requests to {name}": str(provider.request_count)
-        for name, provider in sources.items()
-    }
+    """Per-source request counts and last search queries for ``--debug-summary``."""
+    rows: dict[str, str] = {}
+    for name, provider in sources.items():
+        rows[f"Requests to {name}"] = str(provider.request_count)
+        last_query = getattr(provider, "last_query", "")
+        if last_query:
+            rows[f"Query for {name}"] = last_query
+    return rows
 
 
 def _format(settings: Settings, output_format: str | None) -> str:
@@ -1009,6 +1013,8 @@ def _describe_scope(
     line = f"Grinding through {STATE_NOUNS[query.state]} {'; '.join(parts)}"
     if query.containers:
         line += f", within {', '.join(query.containers)}"
+    if query.types:
+        line += f", of type {', '.join(query.types)}"
     if query.text:
         line += f', matching "{query.text}"'
     if context is not None and context.source in mine_by_source:
@@ -1097,6 +1103,13 @@ def _cached_list(
     ),
 )
 @click.option(
+    "--type",
+    "types",
+    multiple=True,
+    metavar="TYPE",
+    help="Only these ticket types (e.g. Story, Bug, Epic). Repeatable.",
+)
+@click.option(
     "--tree/--no-tree",
     "tree",
     default=False,
@@ -1131,6 +1144,7 @@ def list_tickets(
     state="open",
     text="",
     containers=(),
+    types=(),
     tree=False,
     depth=DEFAULT_HIERARCHY_DEPTH,
     limit=None,
@@ -1150,6 +1164,7 @@ def list_tickets(
         containers=tuple(containers),
         children=tree,
         depth=depth,
+        types=tuple(types),
     )
     # The flag decides for every source; without it, each source's own default.
     mine_by_source = {
@@ -1159,12 +1174,16 @@ def list_tickets(
     _progress(settings, _describe_scope(query, mine_by_source, settings.context))
 
     tickets: list[Ticket] = []
+    capped: list[str] = []
     failed = False
     for name, provider in sources.items():
         try:
-            tickets += _cached_list(
+            found = _cached_list(
                 settings, provider, replace(query, mine=mine_by_source[name])
             )
+            tickets += found
+            if len(found) >= query.limit:
+                capped.append(name)
         except ProviderError as exc:
             # One source being down must not hide the others' tickets.
             failed = True
@@ -1183,6 +1202,17 @@ def list_tickets(
         click.echo(json.dumps([t.to_dict() for t in tickets], indent=2))
     elif tickets:
         click.echo(_render_tickets(settings, tickets, tree=tree))
+        if capped:
+            names = ", ".join(capped)
+            click.echo(
+                settings.theme.apply(
+                    f"Showing {query.limit} ticket(s) from {names} (the --limit cap); "
+                    "there may be more — pass --limit N to check.",
+                    role="muted",
+                ),
+                err=True,
+                color=settings.colour,
+            )
     elif not failed:
         click.echo(
             settings.with_emoji(

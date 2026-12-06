@@ -18,6 +18,7 @@ List tickets across your sources. The default when no subcommand is given.
 | `--state open\|closed\|all` | Which tickets to include. Default: `open` |
 | `-q`, `--query TEXT` | Free-text search |
 | `--in PROJECT` | Project, repository (`owner/repo`) or GitHub org (`owner`), overriding the source's scope. Repeatable: values are ORed |
+| `--type TYPE` | Only these ticket types (e.g. `Story`, `Bug`, `Epic`). Repeatable: values are ORed |
 | `--tree` / `--no-tree` | Show child tickets (subtasks, epic children) nested under their parents |
 | `--depth N` | Levels of children to fetch with `--tree` (1–5). Default: `2` (Epic → Story → Sub-task) |
 | `--limit N` | Most tickets to fetch per source. Config key: `limit = 50` |

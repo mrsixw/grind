@@ -39,6 +39,7 @@ grind list --everyone --in PROJ     # everyone's, in one project or repo
 grind list -s oss --in mrsixw       # every repo an org or user owns
 grind list -s work --in PROJ --in OPS  # several JIRA projects at once
 grind list -s work --tree           # nest stories and subtasks under parents
+grind list -s work --type Story --type Bug  # filter by ticket type
 grind list --state closed -q beans  # free-text search
 grind list --limit 10 --format json | jq '.[].ref'
 ```

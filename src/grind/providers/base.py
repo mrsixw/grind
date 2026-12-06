@@ -38,6 +38,8 @@ class Provider(ABC):
         self.config = config
         #: How many upstream requests this source has made, for --debug-summary.
         self.request_count = 0
+        #: The last search query string sent by ``list_tickets``, for --debug-summary.
+        self.last_query = ""
 
     # ── Required ───────────────────────────────────────────────────────────
 

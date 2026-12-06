@@ -130,6 +130,16 @@ def test_list_everyone_across_an_org(monkeypatch, requests_mock):
     assert requests_mock.call_count == 1
 
 
+def test_list_filters_by_issue_type(gh, requests_mock):
+    requests_mock.get(f"{API}/search/issues", json={"items": []})
+    gh.list_tickets(ListQuery(types=("Bug", "Feature Request")))
+    assert sent_query(requests_mock) == (
+        "is:issue repo:acme/beans assignee:@me state:open "
+        'type:Bug type:"Feature Request"'
+    )
+    assert 'type:"Feature Request"' in gh.last_query
+
+
 @pytest.mark.parametrize(
     ("config", "message"),
     [
